@@ -240,7 +240,7 @@ function readClaudeTokenCount(value: unknown): number | undefined {
 const CLAUDE_FAST_NOT_REQUESTED_REASON = "sdk_opt_in_required";
 
 /** Learn from Claude Code's result when a Fast turn silently ran at standard speed. */
-export function observeClaudeCliFastModeResult(line: string): void {
+function observeClaudeCliFastModeResult(line: string): void {
   if (!line.includes("fast_mode_disabled_reason")) {
     return;
   }

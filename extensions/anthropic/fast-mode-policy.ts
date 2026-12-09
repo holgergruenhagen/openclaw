@@ -53,10 +53,7 @@ export function recordClaudeCliFastModeRefused(
 }
 
 /** The live Claude Code refusal reason for this model, if one is still fresh. */
-export function resolveClaudeCliFastModeRefusal(
-  modelId: string,
-  nowMs = Date.now(),
-): string | undefined {
+function resolveClaudeCliFastModeRefusal(modelId: string, nowMs = Date.now()): string | undefined {
   const key = claudeCliFastRefusalKey(modelId);
   const refusal = claudeCliFastRefusals.get(key);
   if (!refusal) {
@@ -67,11 +64,6 @@ export function resolveClaudeCliFastModeRefusal(
     return undefined;
   }
   return refusal.reason;
-}
-
-/** Test seam. */
-export function resetClaudeCliFastModeRefusalsForTest(): void {
-  claudeCliFastRefusals.clear();
 }
 
 export function supportsAnthropicPriorityTier(model: {

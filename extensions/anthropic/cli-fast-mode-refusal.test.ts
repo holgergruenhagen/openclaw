@@ -1,5 +1,5 @@
 import type { ProviderFastModePolicyContext } from "openclaw/plugin-sdk/provider-model-types";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { parseClaudeCliJsonlLifecycleEvent } from "./cli-output.js";
 import * as policy from "./fast-mode-policy.js";
 
@@ -11,6 +11,7 @@ const claudeCliOpus: ProviderFastModePolicyContext = {
   runtimeId: "claude-cli",
   authMode: "oauth",
   modelParams: { claudeCodeFastMode: true },
+  requestCapabilities: { endpointClass: "anthropic-public", allowsAnthropicServiceTier: true },
 };
 
 // Trimmed from a real Claude Code 2.1.340 result after `--fast-mode on` on a subscription whose
@@ -32,8 +33,6 @@ const parseContext = { backendId: "claude-cli", backend: {} } as Parameters<
   typeof parseClaudeCliJsonlLifecycleEvent
 >[1];
 
-afterEach(() => policy.resetClaudeCliFastModeRefusalsForTest?.());
-
 describe("Claude CLI Fast refusal", () => {
   it("stops offering Fast after Claude Code ran a Fast turn at standard speed", () => {
     expect(resolveFastModeSupport(claudeCliOpus)).toBe(true);
@@ -41,25 +40,33 @@ describe("Claude CLI Fast refusal", () => {
     expect(parseClaudeCliJsonlLifecycleEvent(refusedResult, parseContext)).toBeNull();
 
     expect(resolveFastModeSupport(claudeCliOpus)).toBe(false);
-    expect(policy.resolveClaudeCliFastModeRefusal("claude-opus-5-5")).toBe("extra_usage_disabled");
     expect(resolveFastModeSupport({ ...claudeCliOpus, modelId: "claude-fable-5-2" })).toBe(true);
   });
 
   it("ignores results of turns that never asked for Fast", () => {
     parseClaudeCliJsonlLifecycleEvent(
-      refusedResult.replace("extra_usage_disabled", "sdk_opt_in_required"),
+      refusedResult
+        .replace("extra_usage_disabled", "sdk_opt_in_required")
+        .replace("claude-opus-5-5", "claude-opus-4-8"),
       parseContext,
     );
-    expect(resolveFastModeSupport(claudeCliOpus)).toBe(true);
+    expect(resolveFastModeSupport({ ...claudeCliOpus, modelId: "claude-opus-4-8" })).toBe(true);
   });
 
   it("offers Fast again once the refusal expires", () => {
-    policy.recordClaudeCliFastModeRefused("claude-opus-5-5", "extra_usage_disabled", 0);
-    expect(policy.resolveClaudeCliFastModeRefusal("claude-opus-5-5", 59 * 60 * 1000)).toBe(
+    const opus48 = { ...claudeCliOpus, modelId: "claude-opus-4-8" };
+    const hour = 60 * 60 * 1000;
+    policy.recordClaudeCliFastModeRefused(
+      "claude-opus-4-8",
       "extra_usage_disabled",
+      Date.now() - hour + 60_000,
     );
-    expect(
-      policy.resolveClaudeCliFastModeRefusal("claude-opus-5-5", 60 * 60 * 1000),
-    ).toBeUndefined();
+    expect(resolveFastModeSupport(opus48)).toBe(false);
+    policy.recordClaudeCliFastModeRefused(
+      "claude-opus-4-8",
+      "extra_usage_disabled",
+      Date.now() - hour,
+    );
+    expect(resolveFastModeSupport(opus48)).toBe(true);
   });
 });

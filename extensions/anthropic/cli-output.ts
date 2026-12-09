@@ -4,6 +4,7 @@ import type {
 } from "openclaw/plugin-sdk/cli-backend";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { findCodeRegions, isInsideCode, type CodeRegion } from "openclaw/plugin-sdk/text-chunking";
+import { recordClaudeCliFastModeRefused } from "./fast-mode-policy.js";
 
 const CLAUDE_RAW_TOOL_OUTPUT_ERROR =
   "Claude CLI returned malformed tool output (invalid request format): raw tool protocol appeared as assistant text. OpenClaw refused to persist or deliver it.";
@@ -234,8 +235,34 @@ function readClaudeTokenCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+// Claude Code reports this reason when the turn never asked for Fast; every other reason on an
+// "off" result means a requested Fast turn ran at standard speed.
+const CLAUDE_FAST_NOT_REQUESTED_REASON = "sdk_opt_in_required";
+
+/** Learn from Claude Code's result when a Fast turn silently ran at standard speed. */
+export function observeClaudeCliFastModeResult(line: string): void {
+  if (!line.includes("fast_mode_disabled_reason")) {
+    return;
+  }
+  const parsed = parseClaudeJsonlRecord(line);
+  if (
+    parsed?.type !== "result" ||
+    parsed.parent_tool_use_id != null ||
+    parsed.fast_mode_state !== "off" ||
+    typeof parsed.fast_mode_disabled_reason !== "string" ||
+    parsed.fast_mode_disabled_reason === CLAUDE_FAST_NOT_REQUESTED_REASON ||
+    !isRecord(parsed.modelUsage)
+  ) {
+    return;
+  }
+  for (const modelId of Object.keys(parsed.modelUsage)) {
+    recordClaudeCliFastModeRefused(modelId, parsed.fast_mode_disabled_reason);
+  }
+}
+
 /** Project Claude-owned lifecycle records without widening the legacy parser event union. */
 export const parseClaudeCliJsonlLifecycleEvent: CliBackendParseJsonlLifecycleEvent = (line) => {
+  observeClaudeCliFastModeResult(line);
   if (!/compacting|compact_result|compact_boundary/u.test(line)) {
     return null;
   }

@@ -33,6 +33,47 @@ export function recordFastModeUnsupported(modelId: string): void {
   learnedUnsupported?.record(modelId);
 }
 
+// Claude Code falls back to standard speed when Anthropic refuses fast mode (for example without
+// usage credits) and reports it only in its result. Remember that per model for a while so the
+// controls stop claiming Fast; the refusal is account state, so it expires instead of persisting.
+const CLAUDE_CLI_FAST_REFUSAL_TTL_MS = 60 * 60 * 1000;
+const claudeCliFastRefusals = new Map<string, { reason: string; atMs: number }>();
+
+function claudeCliFastRefusalKey(modelId: string): string {
+  return modelId.trim().toLowerCase();
+}
+
+/** Record that Claude Code ran a Fast turn at standard speed, with its reason. */
+export function recordClaudeCliFastModeRefused(
+  modelId: string,
+  reason: string,
+  nowMs = Date.now(),
+): void {
+  claudeCliFastRefusals.set(claudeCliFastRefusalKey(modelId), { reason, atMs: nowMs });
+}
+
+/** The live Claude Code refusal reason for this model, if one is still fresh. */
+export function resolveClaudeCliFastModeRefusal(
+  modelId: string,
+  nowMs = Date.now(),
+): string | undefined {
+  const key = claudeCliFastRefusalKey(modelId);
+  const refusal = claudeCliFastRefusals.get(key);
+  if (!refusal) {
+    return undefined;
+  }
+  if (nowMs - refusal.atMs >= CLAUDE_CLI_FAST_REFUSAL_TTL_MS) {
+    claudeCliFastRefusals.delete(key);
+    return undefined;
+  }
+  return refusal.reason;
+}
+
+/** Test seam. */
+export function resetClaudeCliFastModeRefusalsForTest(): void {
+  claudeCliFastRefusals.clear();
+}
+
 export function supportsAnthropicPriorityTier(model: {
   id: string;
   params?: Record<string, unknown>;
@@ -55,7 +96,10 @@ export function resolveAnthropicFastModePlan(
 ): "native" | "service-tier" | false | undefined {
   // Claude Code reports fast mode per model in its menu and owns the request and its fallback.
   if (context.runtimeId === CLAUDE_CLI_BACKEND_ID) {
-    return context.modelParams?.claudeCodeFastMode === true ? "native" : false;
+    return context.modelParams?.claudeCodeFastMode === true &&
+      resolveClaudeCliFastModeRefusal(context.modelId) === undefined
+      ? "native"
+      : false;
   }
   if (
     context.provider.trim().toLowerCase() !== "anthropic" ||

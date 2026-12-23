@@ -19,6 +19,7 @@ import {
 } from "../config/sessions/session-source-authority.js";
 import { sameSessionTranscriptStorePath } from "../config/sessions/transcript-store-identity.js";
 import { observeDiagnosticsTimelinePhases } from "../infra/diagnostics-timeline.js";
+import { isPendingChatRecovery } from "../infra/operator-authority-error.js";
 import { readDatabasePathIdentitySync } from "../infra/sqlite-worker-identity.js";
 import { resolveSessionMethodScope } from "../shared/session-method-scopes-base.js";
 import { waitForAgentInputAdmission } from "../state/agent-database-preparation-context.js";
@@ -179,9 +180,9 @@ export async function prepareSessionPrincipalRunAuthority(
       identity = await prepareUserProfileIdentity(params.profileId);
       const subject = operatorRoleSubject(identity.readCurrentProfile());
       admitted = await restoreSessionOperatorSource({
-        sessionPrincipal: params.sessionPrincipal,
         context: params.context,
         profileId: params.profileId,
+        identity,
         agentId: params.agentId,
         sessionKey: params.sessionKey,
         storePath: params.storePath,
@@ -197,10 +198,7 @@ export async function prepareSessionPrincipalRunAuthority(
       const facts = {
         kind: "person",
         operation: params.operation,
-        snapshot: {
-          profileId: params.profileId,
-          requesterBound: params.sessionPrincipal || recap ? undefined : true,
-        },
+        snapshot: { profileId: params.profileId },
         agentId: params.agentId,
       } as const;
       admitted = decideOperatorAdmission(
@@ -534,6 +532,11 @@ export async function resolveSessionMutationAuthorizationAsync({
           sessionKey: target.sessionKey,
           owner: params.context.agentDatabaseStartup,
           signal: preparationSignal,
+          rejectWhileAccessUnavailable: true,
+        })?.catch((error: unknown) => {
+          if (!isPendingChatRecovery(error)) {
+            throw error;
+          }
         });
         preparationSignal?.throwIfAborted();
         request.assertInvocationCurrent?.();

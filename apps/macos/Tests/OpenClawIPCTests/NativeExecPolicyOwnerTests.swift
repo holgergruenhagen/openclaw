@@ -116,6 +116,18 @@ struct NativeExecPolicyOwnerTests {
         }
     }
 
+    @Test func `spent response window refuses the command before it starts`() async throws {
+        try await self.withFixture(engine: .sqlite) { fixture in
+            try await fixture.replace(self.policy(security: .full, ask: .off))
+            let response = await ExecHostExecutor.handle(
+                ExecHostRequest(command: ["/usr/bin/touch", fixture.marker.path], cwd: fixture.root.path),
+                budget: ExecHostApprovalBudget(received: .now - .seconds(19)))
+            #expect(!response.ok)
+            #expect(response.error?.reason == "timeout")
+            #expect(!FileManager.default.fileExists(atPath: fixture.marker.path))
+        }
+    }
+
     @Test(arguments: Engine.allCases)
     func `forwarded approval cannot restore policy changed while the decision was pending`(engine: Engine) async throws {
         try await self.withFixture(engine: engine) { fixture in

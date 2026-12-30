@@ -41,7 +41,7 @@ struct ExecHostCwdTests {
         #expect(ExecCommandResolution.captureApprovalCwdSnapshot(cwd) == nil)
     }
 
-    @Test func `both policy helpers share the response window with the prompt`() throws {
+    @Test func `both policy helpers share the response window with the prompt`() {
         let received = ContinuousClock.now
         let budget = ExecHostApprovalBudget(received: received)
         let read = ExecHostApprovalBudget.readOwnerWaitMs

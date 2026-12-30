@@ -142,20 +142,11 @@ enum ExecHostExecutor {
             delayedPolicySnapshot: validatedRequest.delayedPolicySnapshot)
         let timeoutSec = request.timeoutMs.flatMap { Double($0) / 1000.0 }
         let env = context.env
-        guard let commitWaitMs = budget.commitOwnerWaitMs() else { return self.expiredResponse() }
-        if case let .failure(error) = await ExecApprovalsStore.commitExecution(
-            executionCommit, ownerWaitMs: commitWaitMs)
-        {
-            return self.errorResponse(
-                code: "UNAVAILABLE",
-                message: "SYSTEM_RUN_DENIED: \(error.localizedDescription)",
-                reason: "approval-store-unavailable")
-        }
+        if let refusal = await self.commit(executionCommit, within: budget) { return refusal }
 
         // The owner's commit linearizes policy authorization. A closed native
         // request cannot use it; enqueue the bound command without another await.
         guard !Task.isCancelled else { return self.cancelledResponse() }
-        guard budget.canStart() else { return self.expiredResponse() }
         let execution = Task.detached { () -> ShellExecutor.ShellResult in
             await self.runApprovedCommand(
                 authorization: executionCommit.authorization,
@@ -166,6 +157,21 @@ enum ExecHostExecutor {
                 executableSnapshots: executableSnapshots)
         }
         return await self.commandResponse(execution: execution)
+    }
+
+    /// Commits policy only while the caller can still receive the command's result.
+    private static func commit(
+        _ commit: ExecApprovalExecutionCommit,
+        within budget: ExecHostApprovalBudget) async -> ExecHostResponse?
+    {
+        guard let ownerWaitMs = budget.commitOwnerWaitMs() else { return self.expiredResponse() }
+        if case let .failure(error) = await ExecApprovalsStore.commitExecution(commit, ownerWaitMs: ownerWaitMs) {
+            return self.errorResponse(
+                code: "UNAVAILABLE",
+                message: "SYSTEM_RUN_DENIED: \(error.localizedDescription)",
+                reason: "approval-store-unavailable")
+        }
+        return budget.canStart() ? nil : self.expiredResponse()
     }
 
     nonisolated static func runApprovedCommand(

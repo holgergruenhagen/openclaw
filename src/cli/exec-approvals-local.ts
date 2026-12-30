@@ -57,7 +57,6 @@ export function loadSnapshotLocal(
 export function saveSnapshotLocal(
   file: ExecApprovalsFile,
   baseHash: string,
-  offlineOwnerWait?: OfflineOwnerWait,
 ): Promise<LocalExecApprovalsSnapshot> {
   const legacyAgentError = getLegacyExecApprovalsAgentError(file);
   if (legacyAgentError) {
@@ -69,7 +68,6 @@ export function saveSnapshotLocal(
     params: { file: normalized, baseHash },
     target: "default exec approvals",
     databaseEngine: "configured",
-    offlineOwnerWait,
     requiredCapabilities: [GATEWAY_SERVER_CAPS.EXEC_APPROVALS_SET_OWNER],
     recoveryCommand: "openclaw approvals get --json",
     runLocal: async ({ assertCurrent }) => {

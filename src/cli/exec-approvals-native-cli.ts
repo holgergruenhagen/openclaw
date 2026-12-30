@@ -24,19 +24,18 @@ export function registerNativeExecApprovalsCli(approvals: Command): void {
         if (!validateExecApprovalsNativeRequest(input)) {
           throw new Error("Invalid native exec approval owner request.");
         }
-        const ownerWait = nativeExecOwnerWait(input.ownerWaitMs);
         let result;
         if (input.operation === "get") {
-          result = await loadSnapshotLocal(ownerWait);
+          result = await loadSnapshotLocal(nativeExecOwnerWait(input.ownerWaitMs));
         } else if (input.operation === "set") {
           const policy = parsePersistedExecApprovals(JSON.stringify(input.file));
           if (!policy.ok) {
             throw new Error(`Invalid native exec approval policy: ${policy.error}`);
           }
-          result = await saveSnapshotLocal(policy.value, input.baseHash, ownerWait);
+          result = await saveSnapshotLocal(policy.value, input.baseHash);
         } else {
-          const { operation: _operation, ownerWaitMs: _ownerWaitMs, ...authorization } = input;
-          result = await commitNativeExecLocal(authorization, ownerWait);
+          const { operation: _operation, ownerWaitMs, ...authorization } = input;
+          result = await commitNativeExecLocal(authorization, nativeExecOwnerWait(ownerWaitMs));
         }
         defaultRuntime.writeJson(result, 0);
       } catch (error) {

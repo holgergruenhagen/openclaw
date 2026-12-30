@@ -302,19 +302,17 @@ describe.each(["sqlite", ...(connection ? ["postgres"] : [])])(
         timeoutMs: 15_000,
       });
       const acquire = gatewayLock.acquireGatewayLock;
-      const acquisition = vi
-        .spyOn(gatewayLock, "acquireGatewayLock")
-        .mockImplementationOnce((options) =>
-          acquire({
-            ...options,
-            // The holder exits as a real process; keep its exit time out of the wait budget.
-            now: () => 0,
-            sleep: async () => {
-              contended.resolve();
-              await holder;
-            },
-          }),
-        );
+      vi.spyOn(gatewayLock, "acquireGatewayLock").mockImplementationOnce((options) =>
+        acquire({
+          ...options,
+          // The holder exits as a real process; keep its exit time out of the wait budget.
+          now: () => 0,
+          sleep: async () => {
+            contended.resolve();
+            await holder;
+          },
+        }),
+      );
       try {
         await Promise.race([held.promise, holder]);
         await program.parseAsync(["native", "--stdin"], { from: "user" });

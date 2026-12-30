@@ -298,6 +298,8 @@ describe.each(["sqlite", ...(connection ? ["postgres"] : [])])(
         .mockImplementationOnce((options) =>
           acquire({
             ...options,
+            // The holder exits as a real process; keep its exit time out of the wait budget.
+            now: () => 0,
             sleep: async () => {
               contended.resolve();
               await holder;

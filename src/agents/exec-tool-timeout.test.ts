@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
+import {
+  EXEC_HOST_RESPONSE_GRACE_MS,
+  NATIVE_EXEC_OWNER_WAIT_MS,
+} from "../infra/exec-host-timeout.js";
 import { resolveExecLifetime, resolveNodeExecTimeouts } from "./exec-tool-timeout.js";
 
 describe("resolveExecLifetime", () => {
+  it("fits the Mac prompt and both policy waits inside the deadline released Gateways send", () => {
+    // Mac apps and Gateways update separately; released Gateways stop a 5 s command after 30 s.
+    const promptMs = 15_000;
+    const helperRunMs = 1_500;
+
+    expect(promptMs + 2 * (NATIVE_EXEC_OWNER_WAIT_MS + helperRunMs)).toBeLessThanOrEqual(
+      EXEC_HOST_RESPONSE_GRACE_MS,
+    );
+    expect(5_000 + EXEC_HOST_RESPONSE_GRACE_MS).toBeLessThan(30_000);
+  });
+
   it.each([
     ["shorter model value with a handle only ends the wait", 30, true, 1800, 30_000],
     ["longer model value extends the kill deadline", 3600, true, 3600, undefined],
@@ -17,9 +32,9 @@ describe("resolveExecLifetime", () => {
 
   it.each([
     [5, undefined, 5_000, 10_000, 15_000],
-    [5, "app", 5_000, 44_000, 49_000],
-    [30, "app", 30_000, 69_000, 74_000],
-    [undefined, "app", 120_000, 159_000, 164_000],
+    [5, "app", 5_000, 30_000, 35_000],
+    [30, "app", 30_000, 55_000, 60_000],
+    [undefined, "app", 120_000, 145_000, 150_000],
     [0, "app", 0, 125_000, 130_000],
     [2_147_483, "app", 2_147_483_000, 2_147_483_647, 2_147_483_647],
   ] as const)(

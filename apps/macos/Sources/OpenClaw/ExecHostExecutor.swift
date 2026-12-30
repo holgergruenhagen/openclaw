@@ -4,8 +4,9 @@ import Foundation
 enum ExecHostExecutor {
     static func handle(
         _ request: ExecHostRequest,
-        budget: ExecHostApprovalBudget = ExecHostApprovalBudget()) async -> ExecHostResponse
+        received: ContinuousClock.Instant = .now) async -> ExecHostResponse
     {
+        let budget = ExecHostApprovalBudget(commandTimeoutMs: request.timeoutMs, received: received)
         guard !Task.isCancelled else { return self.cancelledResponse() }
         let validatedRequest: ExecHostValidatedRequest
         switch ExecHostRequestEvaluator.validateRequest(request) {

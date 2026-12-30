@@ -9,20 +9,23 @@ struct ExecHostApprovalBudget {
         responseWindowMs - execApprovalsSocketTimeoutMs - 2 * helperRunMs - replyMs
 
     private let deadline: ContinuousClock.Instant
+    private let callerGivesUp: Bool
 
-    init(received: ContinuousClock.Instant = .now) {
+    init(commandTimeoutMs: Int?, received: ContinuousClock.Instant = .now) {
         self.deadline = received + .milliseconds(Self.responseWindowMs)
+        // The exec host client runs no response timer for a command without a time limit.
+        self.callerGivesUp = (commandTimeoutMs ?? 0) != 0
     }
 
     /// The caller can no longer receive the result of a command started after this point.
     func canStart(at now: ContinuousClock.Instant = .now) -> Bool {
-        now.duration(to: self.deadline) > .milliseconds(Self.replyMs)
+        !self.callerGivesUp || now.duration(to: self.deadline) > .milliseconds(Self.replyMs)
     }
 
     /// How long the commit helper may still wait for ownership; nil when nothing may start anymore.
     func commitOwnerWaitMs(at now: ContinuousClock.Instant = .now) -> Int? {
         guard self.canStart(at: now) else { return nil }
         let spare = now.duration(to: self.deadline) - .milliseconds(Self.replyMs + Self.helperRunMs)
-        return max(0, Int(spare / .milliseconds(1)))
+        return max(self.callerGivesUp ? 0 : Self.readOwnerWaitMs, Int(spare / .milliseconds(1)))
     }
 }

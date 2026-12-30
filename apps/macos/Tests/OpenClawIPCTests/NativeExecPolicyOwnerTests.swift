@@ -120,11 +120,18 @@ struct NativeExecPolicyOwnerTests {
         try await self.withFixture(engine: .sqlite) { fixture in
             try await fixture.replace(self.policy(security: .full, ask: .off))
             let response = await ExecHostExecutor.handle(
-                ExecHostRequest(command: ["/usr/bin/touch", fixture.marker.path], cwd: fixture.root.path),
-                budget: ExecHostApprovalBudget(received: .now - .seconds(19)))
+                ExecHostRequest(
+                    command: ["/usr/bin/touch", fixture.marker.path], cwd: fixture.root.path, timeoutMs: 5000),
+                received: .now - .seconds(19))
             #expect(!response.ok)
             #expect(response.error?.reason == "timeout")
             #expect(!FileManager.default.fileExists(atPath: fixture.marker.path))
+            let unbounded = await ExecHostExecutor.handle(
+                ExecHostRequest(
+                    command: ["/usr/bin/touch", fixture.marker.path], cwd: fixture.root.path, timeoutMs: 0),
+                received: .now - .seconds(19))
+            #expect(unbounded.ok)
+            #expect(FileManager.default.fileExists(atPath: fixture.marker.path))
         }
     }
 

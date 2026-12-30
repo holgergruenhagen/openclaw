@@ -43,7 +43,7 @@ struct ExecHostCwdTests {
 
     @Test func `both policy helpers share the response window with the prompt`() {
         let received = ContinuousClock.now
-        let budget = ExecHostApprovalBudget(received: received)
+        let budget = ExecHostApprovalBudget(commandTimeoutMs: 5000, received: received)
         let read = ExecHostApprovalBudget.readOwnerWaitMs
         // Read wait, two helper runs, the full prompt and the reply fit the 20 s window.
         #expect(read == 2000)
@@ -55,6 +55,13 @@ struct ExecHostCwdTests {
         // Once only the reply fits, nothing may start.
         #expect(budget.commitOwnerWaitMs(at: received + .seconds(19)) == nil)
         #expect(!budget.canStart(at: received + .seconds(19)))
+        // Without a command time limit the caller keeps waiting: never refuse, keep the short wait.
+        for timeoutMs in [nil, 0] {
+            let unbounded = ExecHostApprovalBudget(commandTimeoutMs: timeoutMs, received: received)
+            #expect(unbounded.commitOwnerWaitMs(at: received + .seconds(3)) == 15000)
+            #expect(unbounded.commitOwnerWaitMs(at: received + .seconds(60)) == read)
+            #expect(unbounded.canStart(at: received + .seconds(60)))
+        }
     }
 
     @Test func `cwd snapshot refuses files symlink loops and inaccessible paths`() throws {

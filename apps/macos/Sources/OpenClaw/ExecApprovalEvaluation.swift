@@ -223,13 +223,14 @@ enum ExecApprovalEvaluator {
         cwd: String?,
         envOverrides: [String: String]?,
         agentId: String?,
-        skillBinsCache: SkillBinsCache = .shared) async -> ExecApprovalEvaluation
+        skillBinsCache: SkillBinsCache = .shared,
+        ownerWaitMs: Int? = nil) async -> ExecApprovalEvaluation
     {
         let searchPaths = await self.searchPaths.value
         let effectiveCwd = ExecCommandResolution.canonicalApprovalCwd(cwd)
         let trimmedAgent = agentId?.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedAgentId = (trimmedAgent?.isEmpty == false) ? trimmedAgent : nil
-        let approvals = await ExecApprovalsStore.resolve(agentId: normalizedAgentId)
+        let approvals = await ExecApprovalsStore.resolve(agentId: normalizedAgentId, ownerWaitMs: ownerWaitMs)
         let security = approvals.agent.security
         let ask = approvals.agent.ask
         let shellWrapper = ExecShellWrapperParser.extract(command: command, rawCommand: rawCommand).isWrapper

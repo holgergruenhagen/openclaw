@@ -2,7 +2,10 @@ import Foundation
 
 @MainActor
 enum ExecHostExecutor {
-    static func handle(_ request: ExecHostRequest) async -> ExecHostResponse {
+    static func handle(
+        _ request: ExecHostRequest,
+        budget: ExecHostApprovalBudget = ExecHostApprovalBudget()) async -> ExecHostResponse
+    {
         guard !Task.isCancelled else { return self.cancelledResponse() }
         let validatedRequest: ExecHostValidatedRequest
         switch ExecHostRequestEvaluator.validateRequest(request) {
@@ -26,7 +29,8 @@ enum ExecHostExecutor {
             displayCommand: validatedRequest.displayCommand,
             cwd: effectiveCwd,
             envOverrides: request.env,
-            agentId: request.agentId)
+            agentId: request.agentId,
+            ownerWaitMs: ExecHostApprovalBudget.readOwnerWaitMs)
         guard !Task.isCancelled else { return self.cancelledResponse() }
         if let reason = context.unavailableReason {
             return self.errorResponse(
@@ -138,7 +142,10 @@ enum ExecHostExecutor {
             delayedPolicySnapshot: validatedRequest.delayedPolicySnapshot)
         let timeoutSec = request.timeoutMs.flatMap { Double($0) / 1000.0 }
         let env = context.env
-        if case let .failure(error) = await ExecApprovalsStore.commitExecution(executionCommit) {
+        guard let commitWaitMs = budget.commitOwnerWaitMs() else { return self.expiredResponse() }
+        if case let .failure(error) = await ExecApprovalsStore.commitExecution(
+            executionCommit, ownerWaitMs: commitWaitMs)
+        {
             return self.errorResponse(
                 code: "UNAVAILABLE",
                 message: "SYSTEM_RUN_DENIED: \(error.localizedDescription)",
@@ -148,6 +155,7 @@ enum ExecHostExecutor {
         // The owner's commit linearizes policy authorization. A closed native
         // request cannot use it; enqueue the bound command without another await.
         guard !Task.isCancelled else { return self.cancelledResponse() }
+        guard budget.canStart() else { return self.expiredResponse() }
         let execution = Task.detached { () -> ShellExecutor.ShellResult in
             await self.runApprovedCommand(
                 authorization: executionCommit.authorization,

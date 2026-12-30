@@ -13,7 +13,6 @@ import {
   type ExecApprovalsFile,
   type ExecApprovalsSnapshot,
 } from "../infra/exec-approvals.js";
-import { NATIVE_EXEC_OWNER_WAIT_MS } from "../infra/exec-host-timeout.js";
 import { captureOpenClawStateWorkerContext } from "../state/openclaw-state-worker-context.js";
 import { runWithLocalStateOwner } from "./local-state-owner.js";
 
@@ -23,10 +22,10 @@ type OfflineOwnerWait = NonNullable<
   Parameters<typeof runWithLocalStateOwner>[0]["offlineOwnerWait"]
 >;
 
-export const NATIVE_EXEC_OWNER_WAIT: OfflineOwnerWait = {
-  timeoutMs: NATIVE_EXEC_OWNER_WAIT_MS,
-  pollIntervalMs: 50,
-};
+/** Waits only as long as the caller's deadline allows; without one, ownership is not awaited. */
+export function nativeExecOwnerWait(timeoutMs?: number): OfflineOwnerWait | undefined {
+  return timeoutMs ? { timeoutMs, pollIntervalMs: 50 } : undefined;
+}
 
 export function loadSnapshotLocal(
   offlineOwnerWait?: OfflineOwnerWait,
@@ -94,13 +93,14 @@ export function saveSnapshotLocal(
 
 export function commitNativeExecLocal(
   input: NativeExecAuthorization,
+  offlineOwnerWait?: OfflineOwnerWait,
 ): Promise<{ authorized: true }> {
   return runWithLocalStateOwner({
     method: "exec.approvals.native.commit",
     params: input,
     target: "native exec authorization",
     databaseEngine: "configured",
-    offlineOwnerWait: NATIVE_EXEC_OWNER_WAIT,
+    offlineOwnerWait,
     requiredCapabilities: [GATEWAY_SERVER_CAPS.EXEC_APPROVALS_NATIVE_COMMIT],
     recoveryCommand: "openclaw approvals get --json",
     runLocal: async ({ assertCurrent }) => {

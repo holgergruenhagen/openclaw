@@ -39,6 +39,13 @@ extension ExecHostExecutor {
             reason: "cancelled")
     }
 
+    static func expiredResponse() -> ExecHostResponse {
+        self.errorResponse(
+            code: "UNAVAILABLE",
+            message: "SYSTEM_RUN_DENIED: approval took too long to report a result; command not started",
+            reason: "timeout")
+    }
+
     static func errorResponse(_ error: ExecHostError, type: String = "response") -> ExecHostResponse {
         ExecHostResponse(
             type: type,

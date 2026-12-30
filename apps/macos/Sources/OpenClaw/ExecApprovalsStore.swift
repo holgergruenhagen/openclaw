@@ -103,8 +103,8 @@ enum ExecApprovalsStore {
         return (self.expandPath(path), token)
     }
 
-    static func resolve(agentId: String?) async -> ExecApprovalsResolved {
-        switch await self.resolveResult(agentId: agentId) {
+    static func resolve(agentId: String?, ownerWaitMs: Int? = nil) async -> ExecApprovalsResolved {
+        switch await self.resolveResult(agentId: agentId, ownerWaitMs: ownerWaitMs) {
         case let .success(resolved):
             resolved
         case let .failure(error):
@@ -114,10 +114,12 @@ enum ExecApprovalsStore {
     }
 
     static func resolveResult(
-        agentId: String?) async -> Result<ExecApprovalsResolved, ExecApprovalsReadError>
+        agentId: String?,
+        ownerWaitMs: Int? = nil) async -> Result<ExecApprovalsResolved, ExecApprovalsReadError>
     {
         do {
-            let snapshot = try await NativeExecPolicyOwner.snapshot(stateDirectory: self.stateDirURL())
+            let snapshot = try await NativeExecPolicyOwner.snapshot(
+                stateDirectory: self.stateDirURL(), ownerWaitMs: ownerWaitMs)
             let socket = try self.localSocketCredentials()
             return .success(self.resolveFromFile(
                 snapshot.file,
@@ -174,10 +176,12 @@ enum ExecApprovalsStore {
 extension ExecApprovalsStore {
     @discardableResult
     static func commitExecution(
-        _ commit: ExecApprovalExecutionCommit) async -> Result<Void, ExecApprovalsMutationError>
+        _ commit: ExecApprovalExecutionCommit,
+        ownerWaitMs: Int? = nil) async -> Result<Void, ExecApprovalsMutationError>
     {
         do {
-            try await NativeExecPolicyOwner.commit(commit, stateDirectory: self.stateDirURL())
+            try await NativeExecPolicyOwner.commit(
+                commit, stateDirectory: self.stateDirURL(), ownerWaitMs: ownerWaitMs)
             return .success(())
         } catch {
             let diagnostic = error.localizedDescription

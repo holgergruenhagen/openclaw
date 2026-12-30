@@ -19,6 +19,7 @@ enum NativeExecPolicyOwner {
         var uses: [Use]?
         var grants: [Grant]?
         var authorization: Authorization?
+        var ownerWaitMs: Int?
     }
 
     private struct Use: Encodable {
@@ -86,8 +87,8 @@ enum NativeExecPolicyOwner {
         }
     }
 
-    static func snapshot(stateDirectory: URL) async throws -> NativeExecPolicySnapshot {
-        try await self.run(Request(operation: "get"), stateDirectory: stateDirectory)
+    static func snapshot(stateDirectory: URL, ownerWaitMs: Int? = nil) async throws -> NativeExecPolicySnapshot {
+        try await self.run(Request(operation: "get", ownerWaitMs: ownerWaitMs), stateDirectory: stateDirectory)
     }
 
     static func replace(
@@ -102,7 +103,8 @@ enum NativeExecPolicyOwner {
 
     static func commit(
         _ commit: ExecApprovalExecutionCommit,
-        stateDirectory: URL) async throws
+        stateDirectory: URL,
+        ownerWaitMs: Int? = nil) async throws
     {
         let source: String
         let security: ExecSecurity
@@ -149,7 +151,8 @@ enum NativeExecPolicyOwner {
                     ask: ask,
                     allowlistSatisfied: basis != nil,
                     policySnapshot: policy,
-                    requireAutoAllowSkills: skillTrust ? true : nil)),
+                    requireAutoAllowSkills: skillTrust ? true : nil),
+                ownerWaitMs: ownerWaitMs),
             stateDirectory: stateDirectory)
         guard result.authorized else { throw Unavailable(detail: "Owner denied execution") }
     }
@@ -192,6 +195,9 @@ enum NativeExecPolicyOwner {
         stateDirectory: URL) async throws -> Response
     {
         let launch = try await self.launch(stateDirectory: stateDirectory)
+        var request = request
+        // Only the bundled CLI is known to accept this field; a development checkout may be older.
+        if Bundle.main.bundleURL.pathExtension != "app" { request.ownerWaitMs = nil }
         let output = try await self.invoke(launch, operation: request.operation, input: JSONEncoder().encode(request))
         do {
             return try JSONDecoder().decode(Response.self, from: output)

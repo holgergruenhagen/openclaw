@@ -41,6 +41,22 @@ struct ExecHostCwdTests {
         #expect(ExecCommandResolution.captureApprovalCwdSnapshot(cwd) == nil)
     }
 
+    @Test func `both policy helpers share the response window with the prompt`() throws {
+        let received = ContinuousClock.now
+        let budget = ExecHostApprovalBudget(received: received)
+        let read = ExecHostApprovalBudget.readOwnerWaitMs
+        // Read wait, two helper runs, the full prompt and the reply fit the 20 s window.
+        #expect(read == 2000)
+        #expect(read + 1000 + execApprovalsSocketTimeoutMs + 1000 + 1000 == 20000)
+        // Without a prompt the commit helper may wait for almost the whole window.
+        #expect(budget.commitOwnerWaitMs(at: received + .seconds(3)) == 15000)
+        // A click at the end of the prompt leaves no wait but still commits.
+        #expect(budget.commitOwnerWaitMs(at: received + .seconds(18)) == 0)
+        // Once only the reply fits, nothing may start.
+        #expect(budget.commitOwnerWaitMs(at: received + .seconds(19)) == nil)
+        #expect(!budget.canStart(at: received + .seconds(19)))
+    }
+
     @Test func `cwd snapshot refuses files symlink loops and inaccessible paths`() throws {
         let root = temporaryDirectoryForTests().appendingPathComponent("openclaw-cwd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

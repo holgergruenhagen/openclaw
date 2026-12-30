@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { getEnvironmentData } from "node:worker_threads";
+import { Command } from "commander";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
@@ -9,13 +10,15 @@ import {
   localStateOwnerFixtureEntrypoint,
 } from "../cli/cli-entrypoint.test-support.js";
 import { runCliProcessChild } from "../cli/cli-process-child.test-helpers.js";
+import * as approvalsShared from "../cli/exec-approvals-cli.shared.js";
 import {
   commitNativeExecLocal,
   loadSnapshotLocal,
-  NATIVE_EXEC_OWNER_WAIT,
   saveSnapshotLocal,
 } from "../cli/exec-approvals-local.js";
+import { registerNativeExecApprovalsCli } from "../cli/exec-approvals-native-cli.js";
 import { runWithLocalStateOwner } from "../cli/local-state-owner.js";
+import { defaultRuntime } from "../runtime.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import {
   closeOpenClawStateDatabaseAsync,
@@ -274,9 +277,15 @@ describe.each(["sqlite", ...(connection ? ["postgres"] : [])])(
     });
 
     it.each([
-      { operation: "get", run: () => loadSnapshotLocal(NATIVE_EXEC_OWNER_WAIT) },
-      { operation: "commit", run: () => commitNativeExecLocal(input()) },
-    ])("waits for another helper to release ownership before $operation", async ({ run }) => {
+      { operation: "get", request: () => ({ operation: "get" }) },
+      { operation: "commit", request: () => ({ operation: "commit", ...input() }) },
+    ])("waits within the caller's budget for ownership before $operation", async ({ request }) => {
+      vi.spyOn(approvalsShared, "readStdin").mockResolvedValue(
+        JSON.stringify({ ...request(), ownerWaitMs: 2_000 }),
+      );
+      const written = vi.spyOn(defaultRuntime, "writeJson").mockImplementation(() => {});
+      const program = new Command().exitOverride();
+      registerNativeExecApprovalsCli(program);
       const held = createDeferredCore();
       const contended = createDeferredCore();
       const holder = runCliProcessChild({
@@ -308,10 +317,11 @@ describe.each(["sqlite", ...(connection ? ["postgres"] : [])])(
         );
       try {
         await Promise.race([held.promise, holder]);
-        await expect(run()).resolves.toBeDefined();
+        await program.parseAsync(["native", "--stdin"], { from: "user" });
+        expect(written).toHaveBeenCalledOnce();
         await expect(holder).resolves.toMatchObject({ code: 0 });
       } finally {
-        acquisition.mockRestore();
+        vi.restoreAllMocks();
         contended.resolve();
         await holder;
       }

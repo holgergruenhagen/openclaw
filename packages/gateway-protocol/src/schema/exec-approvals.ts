@@ -245,14 +245,23 @@ export const ExecApprovalsNativeCommitParamsSchema = closedObject({
   expectedOwnerId: NonEmptyString,
 });
 
+// The helper's caller owns the response deadline, so it says how long ownership may be awaited.
+const nativeExecOwnerWait = {
+  ownerWaitMs: Type.Optional(Type.Integer({ minimum: 0, maximum: 20_000 })),
+};
+
 export const ExecApprovalsNativeRequestSchema = Type.Union([
-  closedObject({ operation: Type.Literal("get") }),
+  closedObject({ operation: Type.Literal("get"), ...nativeExecOwnerWait }),
   closedObject({
     operation: Type.Literal("set"),
     file: ExecApprovalsFileSchema,
     baseHash: NonEmptyString,
   }),
-  closedObject({ operation: Type.Literal("commit"), ...NativeExecApprovalCommitFields }),
+  closedObject({
+    operation: Type.Literal("commit"),
+    ...NativeExecApprovalCommitFields,
+    ...nativeExecOwnerWait,
+  }),
 ]);
 
 export const ExecApprovalRequestParamsSchema = closedObject({

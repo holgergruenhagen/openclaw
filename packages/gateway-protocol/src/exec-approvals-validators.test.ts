@@ -28,6 +28,11 @@ describe("exec approvals protocol validators", () => {
       },
     };
     expect(validateExecApprovalsNativeRequest(request)).toBe(true);
+    expect(validateExecApprovalsNativeRequest({ ...request, ownerWaitMs: 2_000 })).toBe(true);
+    expect(validateExecApprovalsNativeRequest({ operation: "get", ownerWaitMs: 0 })).toBe(true);
+    for (const ownerWaitMs of [-1, 1.5, 20_001, "2000"]) {
+      expect(validateExecApprovalsNativeRequest({ ...request, ownerWaitMs })).toBe(false);
+    }
     expect(
       validateExecApprovalsNativeRequest({
         ...request,

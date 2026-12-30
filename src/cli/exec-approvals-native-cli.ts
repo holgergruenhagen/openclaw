@@ -6,7 +6,7 @@ import { formatCliError, readStdin } from "./exec-approvals-cli.shared.js";
 import {
   commitNativeExecLocal,
   loadSnapshotLocal,
-  NATIVE_EXEC_OWNER_WAIT,
+  nativeExecOwnerWait,
   saveSnapshotLocal,
 } from "./exec-approvals-local.js";
 import { throwExpectedCliError } from "./expected-cli-error.js";
@@ -24,18 +24,19 @@ export function registerNativeExecApprovalsCli(approvals: Command): void {
         if (!validateExecApprovalsNativeRequest(input)) {
           throw new Error("Invalid native exec approval owner request.");
         }
+        const ownerWait = nativeExecOwnerWait(input.ownerWaitMs);
         let result;
         if (input.operation === "get") {
-          result = await loadSnapshotLocal(NATIVE_EXEC_OWNER_WAIT);
+          result = await loadSnapshotLocal(ownerWait);
         } else if (input.operation === "set") {
           const policy = parsePersistedExecApprovals(JSON.stringify(input.file));
           if (!policy.ok) {
             throw new Error(`Invalid native exec approval policy: ${policy.error}`);
           }
-          result = await saveSnapshotLocal(policy.value, input.baseHash, NATIVE_EXEC_OWNER_WAIT);
+          result = await saveSnapshotLocal(policy.value, input.baseHash, ownerWait);
         } else {
-          const { operation: _operation, ...authorization } = input;
-          result = await commitNativeExecLocal(authorization);
+          const { operation: _operation, ownerWaitMs: _ownerWaitMs, ...authorization } = input;
+          result = await commitNativeExecLocal(authorization, ownerWait);
         }
         defaultRuntime.writeJson(result, 0);
       } catch (error) {
